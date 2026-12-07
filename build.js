@@ -92,7 +92,7 @@ function layout({ lang, id, dir, nav, title, desc, body, og, type = 'website', j
   const dock = `<nav class="dock" id="dock" aria-label="${esc(t.ui.menu)}"><ul>${dockItems.map(([k, n, ic, lb, h]) => `<li${k === 'contact' ? ' class="cta"' : ''}><a href="${h}" data-path="${P(k, lang)}" data-nav="${n}"${nav === n ? ' aria-current="page"' : ''}>${ic}<span>${esc(lb)}</span></a></li>`).join('')}<li class="ind" aria-hidden="true"></li></ul></nav>`;
   const cs = t.consent;
   const consent = `<div class="cons" id="consent" role="dialog" aria-modal="true" aria-labelledby="c-title" hidden><div class="box">
-    <h2 id="c-title">${esc(cs.title)}</h2><p>${esc(cs.lead)}</p>
+    <h2 id="c-title">${esc(cs.title)}</h2><p>${esc(cs.lead)}</p><p>${esc(cs.music)}</p>
     <div class="opts">
       <label class="opt"><span><b>${esc(cs.necessary)}</b><span>${esc(cs.necessaryText)}</span></span><input class="sw" type="checkbox" checked disabled></label>
       <label class="opt"><span><b>${esc(cs.prefs)}</b><span>${esc(cs.prefsText)}</span></span><input class="sw" id="c-prefs" type="checkbox" checked></label>
@@ -156,7 +156,7 @@ function footer(lang, dir) {
 const cta = (lang, msg, label, cls = 'wa', extra = '') => `<a class="btn ${cls} mag" href="${wa(msg)}" target="_blank" rel="noopener" ${extra}>${I.wa}<span>${esc(label)}</span></a>`;
 const postCard = (a, lang, c, d = 0) => {
   const t = T[lang];
-  return `<a class="post tilt rv" style="--d:${d}s" href="${c.art(a.slug)}" data-topics="${a.topics.join(' ')}" data-text="${esc((aTitle(a, lang) + ' ' + aDek(a, lang)).toLowerCase())}">
+  return `<a class="post tilt rv" style="--d:${d}s" href="${c.art(a.slug)}" data-topics="${a.topics.join(' ')}" data-i="${ART.indexOf(a)}" data-slug="${a.slug}" data-text="${esc((aTitle(a, lang) + ' ' + aDek(a, lang)).toLowerCase())}">
     <div class="im"><img src="${c.a('img/' + a.cover)}" alt="" loading="lazy" width="1300" height="750"></div>
     <div class="tx"><span class="meta">${esc(t.topics[a.topics[0]].name)} · ${fmtDate(a.iso, lang)}</span><h3>${esc(aTitle(a, lang))}</h3><p>${esc(aDek(a, lang))}</p><span class="more">${esc(t.ui.readMore)} →</span></div></a>`;
 };
@@ -200,7 +200,8 @@ function pageHome(lang) {
     <div class="stage rv" style="--d:.1s"><div class="arch"><img src="${c.a('img/hero.jpg')}" alt="${esc(lang === 'it' ? 'Marco Palmas in meditazione davanti a una cascata' : 'Marco Palmas meditating in front of a waterfall')}" width="1086" height="1448" fetchpriority="high"></div>
       <button class="orbchip" type="button" data-orb aria-label="${esc(t.ui.breathe)}"><span>${esc(t.ui.breathe)}<small>${esc(t.ui.tapOrb)}</small></span></button></div>
   </div></section>
-  <div class="tick" aria-hidden="true"><div>${tk.map((w) => `<span>${esc(w)}</span>`).join('')}</div></div>
+  <a class="scrollhint" href="#start" aria-label="${esc(t.ui.scroll)}"><span>${esc(t.ui.scroll)}</span>${svg('<path d="M12 5v14M6 13l6 6 6-6"/>')}</a>
+  <div class="tick" id="start" aria-hidden="true"><div>${tk.map((w) => `<span>${esc(w)}</span>`).join('')}</div></div>
 
   <section class="sec"><div class="wrap">${head(esc(h.forEyebrow), h.forTitle, '')}
     <div class="for">${h.forCards.map((f, i) => `<article class="fc tilt rv" style="--d:${i * .1}s"><span class="num">0${i + 1}</span><h3>${esc(f.t)}</h3><p class="muted">${esc(f.p)}</p><a class="link" href="${c.go(f.href)}">${esc(f.cta)}${I.arrow}</a></article>`).join('')}</div></div></section>
@@ -209,7 +210,7 @@ function pageHome(lang) {
     <div class="ladder">${h.steps.map((s, i) => `<article class="stp tilt rv" style="--d:${i * .12}s"><span class="tag">${esc(s.tag)}</span><h3>${esc(s.t)}</h3><p class="muted">${esc(s.p)}</p><span class="n">0${i + 1}</span></article>`).join('')}</div>
     <div class="row rv" style="margin-top:2rem">${cta(lang, h.stepsMsg, h.stepsCta, 'wa lg')}<a class="link" href="${c.to('paths')}">${esc(t.nav.paths)}${I.arrow}</a></div></div></section>
 
-  <section class="sec" style="padding-block:0"><div class="wrap"><div class="stats">${h.stats.map((s) => `<div class="stat rv"><b data-count="${s.n}" data-suffix="${s.s}">${s.n}${s.s}</b><span>${esc(s.l)}</span></div>`).join('')}</div><p class="note">${esc(h.statsNote)}</p></div></section>
+  <section class="sec" style="padding-block:0"><div class="wrap"><div class="stats">${h.stats.map((s) => `<div class="stat rv"><b data-count="${s.n}" data-suffix="${s.s}">${s.n}${s.s}</b><span>${esc(s.l)}</span></div>`).join('')}</div></div></section>
 
   <section class="sec"><div class="forest"><div class="wrap sec"><div class="story">
     <div class="pic rv"><img src="${c.a('img/marco-ritratto.jpg')}" alt="Marco Palmas" loading="lazy" width="900" height="900"></div>
@@ -308,7 +309,7 @@ function pageBlog(lang) {
   <section class="phero"><div class="wrap"><p class="eyebrow rv">${esc(b.eyebrow)}</p><h1 class="rv" style="--d:.05s">${b.h1}</h1><p class="lead rv" style="--d:.1s">${esc(b.lead)}</p>
     <div class="search rv" style="--d:.15s">${I.search}<input id="q" type="search" placeholder="${esc(t.ui.search)}" aria-label="${esc(t.ui.search)}" autocomplete="off"></div></div></section>
   <section class="sec" style="padding-top:0"><div class="wrap"><div class="stickychips"><div class="chips" style="margin:0"><button class="chip" type="button" data-filter="all" aria-pressed="true">${esc(t.ui.all)}</button>${TOPICS.map((k) => `<button class="chip" type="button" data-filter="${k}" aria-pressed="false">${esc(t.topics[k].name)}</button>`).join('')}</div></div>
-    <div class="posts" data-posts>${ART.map((a, i) => postCard(a, lang, c, (i % 3) * .08)).join('')}</div><p class="empty" hidden>${esc(t.ui.noResults)}</p></div></section>
+    <div class="posts" data-posts data-index="${c.a('search.json')}">${ART.map((a, i) => postCard(a, lang, c, (i % 3) * .08)).join('')}</div><p class="rescount" aria-live="polite"></p><div class="empty" hidden><p>${esc(t.ui.noResults)}</p><div class="chips">${t.ui.tryWords.map((w) => `<button class="chip" type="button" data-try="${esc(w)}">${esc(w)}</button>`).join('')}</div></div></div></section>
   ${closing(lang, c, esc(t.home.closeEyebrow), b.ctaTitle, esc(b.ctaText), b.ctaMsg)}`;
   return layout({ lang, id: 'blog', dir, nav: 'blog', title: b.title, desc: b.desc, body, alt: DIRS.blog });
 }
@@ -395,6 +396,8 @@ for (const lang of ['it', 'en']) {
   put('blog', pageBlog(lang)); put('contact', pageContact(lang)); ['privacy', 'cookie', 'terms'].forEach((k) => put(k, pageLegal(lang, k)));
   ART.forEach((a) => write((lang === 'it' ? DIRS.blog.it + '/' : DIRS.blog.en + '/') + a.slug + '/index.html', pageArticle(a, lang)));
 }
+const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&[a-z#0-9]+;/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+write('assets/search.json', JSON.stringify(Object.fromEntries(ART.map((a) => [a.slug, { t: norm(a.title + ' ' + articlesEn[a.slug].title), b: norm(strip(a.dek || '') + ' ' + articlesEn[a.slug].dek + ' ' + strip(a.body)) }]))));
 write('404.html', page404());
 Object.entries(oldPages).forEach(([f, to]) => write(f, redirect(to())));
 write('marco-palmas.vcf', vcard());

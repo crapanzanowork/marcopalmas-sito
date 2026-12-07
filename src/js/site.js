@@ -51,20 +51,31 @@
       const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = .8; const ng = ctx.createGain(); ng.gain.value = .012; const nl = ctx.createOscillator(), nlg = ctx.createGain(); nl.frequency.value = .08; nlg.gain.value = .011; nl.connect(nlg); nlg.connect(ng.gain); ns.connect(bp); bp.connect(ng); ng.connect(wet); ns.start(); nl.start();
       started = true;
     };
+    let began = false;
+    const begin = () => {
+      if (!running || began || !ctx || ctx.state !== 'running') return;
+      began = true; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(0, ctx.currentTime); master.gain.linearRampToValueAtTime(.62, ctx.currentTime + 3.5);
+      loop(bowl, 12, 22); loop(pad, 9, 15); pad();
+    };
     return {
-      async on() { if (!started) boot(); try { await ctx.resume(); } catch (e) {} running = true; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(master.gain.value, ctx.currentTime); master.gain.linearRampToValueAtTime(.62, ctx.currentTime + 3); loop(bowl, 12, 22); loop(pad, 9, 15); pad(); },
-      off() { running = false; timers.forEach(clearTimeout); timers = []; if (!ctx) return; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(master.gain.value, ctx.currentTime); master.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.4); setTimeout(() => { if (!running && ctx) ctx.suspend(); }, 1600); },
+      on() { if (!started) boot(); running = true; ctx.onstatechange = begin; try { ctx.resume(); } catch (e) {} begin(); },
+      off() { running = false; began = false; timers.forEach(clearTimeout); timers = []; if (!ctx) return; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(master.gain.value, ctx.currentTime); master.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.4); setTimeout(() => { if (!running && ctx) ctx.suspend(); }, 1600); },
       get running() { return running; },
+      get state() { return ctx ? ctx.state : 'none'; },
+      poke() { if (running && ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} } },
     };
   })();
+  MP.music = Zen;
   const setMusicUI = (on) => { const b = $('#btn-music'); if (!b) return; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? t.musicOn : t.musicOff); b.title = b.getAttribute('aria-label'); };
-  const musicToggle = async () => { if (Zen.running) { Zen.off(); setMusicUI(false); store('music', '0'); } else { setMusicUI(true); store('music', '1'); await Zen.on(); } };
+  const wantMusic = () => pref('music') !== '0';
+  const musicToggle = () => { if (Zen.running) { Zen.off(); setMusicUI(false); store('music', '0'); } else { Zen.on(); setMusicUI(true); store('music', '1'); } };
   $('#btn-music')?.addEventListener('click', musicToggle);
-  setMusicUI(false);
-  if (pref('music') === '1') { // riprende al primo gesto, perché il browser non permette l'audio senza un tocco
-    setMusicUI(true);
-    const resume = () => { removeEventListener('pointerdown', resume, true); removeEventListener('keydown', resume, true); if (pref('music') === '1' && !Zen.running) Zen.on(); };
-    addEventListener('pointerdown', resume, true); addEventListener('keydown', resume, true);
+  // parte da sola; se il browser aspetta un gesto, parte al primo tocco, clic o tasto
+  setMusicUI(wantMusic());
+  if (wantMusic()) {
+    try { Zen.on(); } catch (e) {}
+    const kick = () => { if (!wantMusic()) return; if (!Zen.running) Zen.on(); else Zen.poke(); if (Zen.state === 'running') ['pointerdown', 'keydown', 'touchend', 'click'].forEach(ev => removeEventListener(ev, kick, true)); };
+    ['pointerdown', 'keydown', 'touchend', 'click'].forEach(ev => addEventListener(ev, kick, true));
   }
 
   /* ---------- consenso ---------- */
@@ -115,7 +126,7 @@
   }
   addEventListener('pointerdown', (e) => { if (reduce || e.target.closest('input,textarea,select')) return; const r = document.createElement('span'); r.className = 'rip'; r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 950); }, { passive: true });
   const bar = $('.bar');
-  const onScroll = () => { bar?.classList.toggle('scrolled', scrollY > 24); const pr = $('#progress'), art = $('.prose[data-art]'); if (pr) { if (art) { const r = art.getBoundingClientRect(), tot = r.height - innerHeight * .6, p = Math.min(1, Math.max(0, (-r.top + innerHeight * .2) / Math.max(tot, 1))); pr.style.transform = `scaleX(${p})`; } else pr.style.transform = 'scaleX(0)'; }
+  const onScroll = () => { bar?.classList.toggle('scrolled', scrollY > 24); $$('.scrollhint').forEach(h => h.classList.toggle('off', scrollY > 60)); const pr = $('#progress'), art = $('.prose[data-art]'); if (pr) { if (art) { const r = art.getBoundingClientRect(), tot = r.height - innerHeight * .6, p = Math.min(1, Math.max(0, (-r.top + innerHeight * .2) / Math.max(tot, 1))); pr.style.transform = `scaleX(${p})`; } else pr.style.transform = 'scaleX(0)'; }
     $$('.arch img').forEach(im => { if (reduce) return; const r = im.parentElement.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; im.style.transform = `translateY(${(-p * 36).toFixed(1)}px)`; }); };
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
@@ -158,13 +169,34 @@
     $$('[data-share]', root).forEach(b => b.addEventListener('click', async () => { const d = { title: b.dataset.title || document.title, text: b.dataset.text || '', url: b.dataset.url || location.href }; try { if (navigator.share) { await navigator.share(d); return; } } catch (e) { if (e && e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(d.url); MP.toast(t.copied); } catch (e) { MP.toast(d.url); } }));
     $$('[data-share-contact]', root).forEach(b => b.addEventListener('click', async () => { const url = new URL(b.dataset.vcf, location.href).href; try { if (navigator.canShare) { const blob = await (await fetch(url)).blob(), f = new File([blob], 'Marco-Palmas.vcf', { type: 'text/vcard' }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Marco Palmas' }); return; } } if (navigator.share) { await navigator.share({ title: 'Marco Palmas', text: b.dataset.text || '', url: b.dataset.url || location.href }); return; } } catch (e) { if (e && e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(b.dataset.url || location.href); MP.toast(t.copied); } catch (e) { MP.toast(b.dataset.url || location.href); } }));
     $$('[data-vcard]', root).forEach(a => a.addEventListener('click', () => setTimeout(() => MP.toast(t.contactSaved), 300)));
-    // blog: filtri e ricerca
+    // pause: filtri e ricerca nel testo intero (senza accenti, parole affini, ordinata per pertinenza)
     const grid = $('[data-posts]', root);
     if (grid) {
-      const chips = $$('[data-filter]', root), q = $('#q', root), posts = $$('.post', grid), empty = $('.empty', root); let cur = 'all';
-      const apply = () => { const s = (q?.value || '').trim().toLowerCase(); let n = 0; posts.forEach(p => { const ok = (cur === 'all' || p.dataset.topics.split(' ').includes(cur)) && (!s || p.dataset.text.includes(s)); p.hidden = !ok; if (ok) n++; }); if (empty) empty.hidden = n > 0; chips.forEach(c => c.setAttribute('aria-pressed', c.dataset.filter === cur ? 'true' : 'false')); };
+      const chips = $$('[data-filter]', root), q = $('#q', root), posts = $$('.post', grid), empty = $('.empty', root), cnt = $('.rescount', root); let cur = 'all', index = null, loading = null;
+      const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const stem = (w) => w.length >= 5 ? w.replace(/[aeiou]+$/, '') : w;
+      const load = () => loading || (loading = fetch(grid.dataset.index).then(r => r.json()).then(j => { index = j; apply(); }).catch(() => { index = {}; }));
+      const apply = () => {
+        const words = norm(q?.value || '').split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+        let n = 0;
+        posts.forEach(p => {
+          const inTopic = cur === 'all' || p.dataset.topics.split(' ').includes(cur); let score = 0, ok = inTopic;
+          if (ok && words.length) {
+            const e = index && index[p.dataset.slug], title = e ? e.t : norm(p.dataset.text), body = e ? e.b : title;
+            ok = words.every(w => title.includes(w) || body.includes(w));
+            if (ok) words.forEach(w => { if (title.includes(w)) score += 5; score += Math.min(6, body.split(w).length - 1); });
+          }
+          p.hidden = !ok; p.dataset.score = score; if (ok) n++;
+        });
+        const sorted = words.length ? [...posts].sort((a, b) => b.dataset.score - a.dataset.score) : [...posts].sort((a, b) => a.dataset.i - b.dataset.i);
+        sorted.forEach(p => grid.appendChild(p));
+        if (empty) empty.hidden = n > 0;
+        if (cnt) cnt.textContent = words.length && n > 0 ? (n === 1 ? t.results[0] : n + ' ' + t.results[1]) : '';
+        chips.forEach(c => c.setAttribute('aria-pressed', c.dataset.filter === cur ? 'true' : 'false'));
+      };
       chips.forEach(c => c.addEventListener('click', () => { cur = c.dataset.filter; history.replaceState(null, '', cur === 'all' ? location.pathname : '#' + cur); apply(); }));
-      q?.addEventListener('input', apply);
+      q?.addEventListener('focus', load); q?.addEventListener('input', () => { load(); apply(); });
+      $$('[data-try]', root).forEach(b => b.addEventListener('click', () => { q.value = b.dataset.try; load(); apply(); q.focus(); }));
       const h = location.hash.slice(1); if (h && chips.some(c => c.dataset.filter === h)) cur = h; apply();
     }
     // articolo: indice e scrollspy
