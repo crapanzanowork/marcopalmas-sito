@@ -221,6 +221,16 @@
   const cache = new Map();
   const getPage = async (url) => { if (cache.has(url)) return cache.get(url); const p = fetch(url, { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }); cache.set(url, p); p.catch(() => cache.delete(url)); return p; };
   const sameDoc = (a) => { const u = new URL(a.href, location.href); return u.origin === location.origin && !a.target && !a.hasAttribute('download') && !/\.(vcf|pdf|jpg|png|svg|xml|txt|zip)$/i.test(u.pathname) && a.dataset.full === undefined; };
+  // I percorsi relativi della pagina scaricata vanno risolti dal suo indirizzo, non da quello della pagina attuale:
+  // alcuni browser (Safari) cercano le immagini appena la pagina viene inserita, prima che l'indirizzo cambi.
+  const absolutize = (root, base) => {
+    const fix = (v) => (!v || /^(#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(v)) ? v : new URL(v, base).href;
+    root.querySelectorAll('[src],[href],[srcset],[poster]').forEach(el => {
+      ['src', 'href', 'poster'].forEach(a => { if (el.hasAttribute(a)) el.setAttribute(a, fix(el.getAttribute(a))); });
+      if (el.hasAttribute('srcset')) el.setAttribute('srcset', el.getAttribute('srcset').split(',').map(s => { const p = s.trim().split(/\s+/); p[0] = fix(p[0]); return p.join(' '); }).join(', '));
+    });
+    root.querySelectorAll('[data-index],[data-vcf]').forEach(el => { ['data-index', 'data-vcf'].forEach(a => { if (el.hasAttribute(a)) el.setAttribute(a, fix(el.getAttribute(a))); }); });
+  };
   async function go(url, push = true) {
     const u = new URL(url, location.href);
     try {
@@ -231,9 +241,12 @@
         document.title = doc.title;
         ['meta[name="description"]', 'link[rel="alternate"][hreflang]'].forEach(s => { $$(s).forEach((n, i) => { const m = doc.querySelectorAll(s)[i]; if (m && n.tagName === 'META') n.content = m.content; else if (m) n.href = m.href; }); });
         const lg = $('#btn-lang'); const nl = doc.querySelector('#btn-lang'); if (lg && nl) lg.setAttribute('href', nl.getAttribute('href'));
-        $('#page').replaceWith(doc.querySelector('#page'));
-        fixChrome();
+        // prima si aggiorna l'indirizzo, poi si inserisce la pagina: così i percorsi relativi di foto e link si risolvono dalla pagina giusta
         if (push) history.pushState({}, '', u.href);
+        { const ic = $('link[rel="icon"]'), ni = doc.querySelector('link[rel="icon"]'); if (ic && ni) ic.setAttribute('href', ni.getAttribute('href')); }
+        const next = doc.querySelector('#page'); absolutize(next, u.href);
+        $('#page').replaceWith(next);
+        fixChrome();
         if (u.hash) { const el = document.getElementById(u.hash.slice(1)); if (el) el.scrollIntoView(); else scrollTo(0, 0); } else scrollTo(0, 0);
         initPage(); onScroll();
       };

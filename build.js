@@ -70,6 +70,8 @@ const ART = JSON.parse(fs.readFileSync(SRC + '/articles/articles.json', 'utf8'))
   const cover = a.cover.replace(/\.png$/, '.jpg');
   return { ...a, iso, cover, topics: articleTopics[a.slug] || ['stress'], mins: Math.max(2, Math.round(a.words / 200)) };
 }).sort((x, y) => y.iso.localeCompare(x.iso));
+const EN_BODY = {};
+ART.forEach((a) => { const f = SRC + '/articles/en/' + a.slug + '.html'; if (fs.existsSync(f)) EN_BODY[a.slug] = fs.readFileSync(f, 'utf8').trim(); });
 const fmtDate = (iso, lang) => new Date(iso + 'T12:00:00').toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const aTitle = (a, lang) => lang === 'it' ? a.title : articlesEn[a.slug].title;
 const aDek = (a, lang) => lang === 'it' ? a.dek || a.desc : articlesEn[a.slug].dek;
@@ -323,8 +325,8 @@ function pageArticle(a, lang) {
   <article><section class="art-hero"><div class="wrap"><p class="eyebrow rv"><a href="${c.to('blog')}#${main}" style="text-decoration:none">${esc(t.topics[main].name)}</a></p><h1 class="rv" style="--d:.05s">${esc(aTitle(a, lang))}</h1><p class="lead rv" style="--d:.1s">${esc(aDek(a, lang))}</p>
     <div class="byline rv" style="--d:.15s"><span>${esc(t.ui.by)} Marco Palmas</span><span>·</span><time datetime="${a.iso}">${fmtDate(a.iso, lang)}</time><span>·</span><span>${a.mins} ${esc(t.ui.min)}</span></div></div></section>
   <div class="wrap"><div class="cover rv"><img src="${c.a('img/' + a.cover)}" alt="" width="1300" height="750" fetchpriority="high"></div>
-    <div class="art-grid"><div>${lang === 'en' ? `<p class="notice" role="note">${esc(t.ui.langNotice)}</p>` : ''}
-      <div class="prose" data-art ${lang === 'en' ? 'lang="it"' : ''}>${a.body}</div>
+    <div class="art-grid"><div>${lang === 'en' && !EN_BODY[a.slug] ? `<p class="notice" role="note">${esc(t.ui.langNotice)}</p>` : ''}
+      <div class="prose" data-art ${lang === 'en' && !EN_BODY[a.slug] ? 'lang="it"' : ''}>${lang === 'en' && EN_BODY[a.slug] ? EN_BODY[a.slug] : a.body}</div>
       <div class="share"><button class="btn ghost" type="button" data-share data-title="${esc(aTitle(a, lang))}" data-text="${esc(aDek(a, lang))}">${I.share}<span>${esc(t.ui.share)}</span></button>${cta(lang, `${lang === 'it' ? 'Ciao Marco, ho letto' : 'Hi Marco, I read'} «${aTitle(a, lang)}»`, t.ui.whatsapp, 'wa')}</div>
       <div class="endcta rv"><h3>${esc(ac.t)}</h3><p>${esc(ac.p)}</p><a class="btn mag" href="${c.go(ac.to)}">${esc(ac.cta)}${I.arrow}</a></div>
       <div class="pn">${prev ? `<a href="${c.art(prev.slug)}"><small>← ${esc(t.ui.prev)}</small>${esc(aTitle(prev, lang))}</a>` : '<span></span>'}${next ? `<a href="${c.art(next.slug)}"><small>${esc(t.ui.next)} →</small>${esc(aTitle(next, lang))}</a>` : '<span></span>'}</div></div>
@@ -332,7 +334,7 @@ function pageArticle(a, lang) {
   <section class="sec"><div class="wrap"><h2 class="rv" style="margin-bottom:2rem;font-size:clamp(1.8rem,3vw,2.8rem)">${esc(t.ui.related)}</h2><div class="posts">${related.map((x, i) => postCard(x, lang, c, i * .1)).join('')}</div></div></section>`;
   return layout({ lang, id: 'article', dir, nav: 'blog', title: aTitle(a, lang), desc: lang === 'it' ? a.desc : aDek(a, lang), body, type: 'article', og: a.cover,
     alt: { it: DIRS.blog.it + '/' + a.slug, en: DIRS.blog.en + '/' + a.slug },
-    jsonld: { '@context': 'https://schema.org', '@type': 'Article', headline: aTitle(a, lang), datePublished: a.iso, author: { '@type': 'Person', name: 'Marco Palmas' }, image: SITE_URL + '/assets/img/' + a.cover, inLanguage: 'it' } });
+    jsonld: { '@context': 'https://schema.org', '@type': 'Article', headline: aTitle(a, lang), datePublished: a.iso, author: { '@type': 'Person', name: 'Marco Palmas' }, image: SITE_URL + '/assets/img/' + a.cover, inLanguage: lang === 'en' && EN_BODY[a.slug] ? 'en' : 'it' } });
 }
 
 function pageContact(lang) {
@@ -397,7 +399,7 @@ for (const lang of ['it', 'en']) {
   ART.forEach((a) => write((lang === 'it' ? DIRS.blog.it + '/' : DIRS.blog.en + '/') + a.slug + '/index.html', pageArticle(a, lang)));
 }
 const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&[a-z#0-9]+;/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-write('assets/search.json', JSON.stringify(Object.fromEntries(ART.map((a) => [a.slug, { t: norm(a.title + ' ' + articlesEn[a.slug].title), b: norm(strip(a.dek || '') + ' ' + articlesEn[a.slug].dek + ' ' + strip(a.body)) }]))));
+write('assets/search.json', JSON.stringify(Object.fromEntries(ART.map((a) => [a.slug, { t: norm(a.title + ' ' + articlesEn[a.slug].title), b: norm(strip(a.dek || '') + ' ' + articlesEn[a.slug].dek + ' ' + strip(a.body) + ' ' + strip(EN_BODY[a.slug] || '')) }]))));
 write('404.html', page404());
 Object.entries(oldPages).forEach(([f, to]) => write(f, redirect(to())));
 write('marco-palmas.vcf', vcard());
